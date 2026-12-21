@@ -97,13 +97,16 @@ export function LobbyNewView() {
   }
 
   async function doJoin() {
-    if (!joinDeck || !code.trim()) { toast("Enter a code and pick a deck", "error"); return; }
+    if (!code.trim()) { toast("Enter an invite code", "error"); return; }
     setBusy(true);
     try {
-      const r = await joinGame({ inviteCode: code.trim().toUpperCase(), deckId: joinDeck });
-      navigate(`/lobby/${r.gameId}`);
+      // A deck is only needed for a new seat; rejoining a table you're already at skips it.
+      const r = await joinGame({ inviteCode: code.trim().toUpperCase(), deckId: joinDeck || undefined });
+      if (r.rejoined) toast("Welcome back");
+      navigate(r.status === "active" ? `/games/${r.gameId}` : `/lobby/${r.gameId}`);
     } catch (e) {
-      toast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      toast(msg === "deckId required" ? "Pick a deck to take a seat" : msg, "error");
       setBusy(false);
     }
   }
@@ -200,7 +203,10 @@ export function LobbyNewView() {
                   className="input"
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  placeholder="EMBER-4827"
+                  placeholder="ABCD"
+                  maxLength={8}
+                  autoCapitalize="characters"
+                  autoComplete="off"
                   style={{ fontFamily: "var(--font-mono)", fontSize: 18, letterSpacing: "0.08em", textAlign: "center", padding: "12px 10px" }}
                 />
               </Labeled>
@@ -219,7 +225,7 @@ export function LobbyNewView() {
                 <Icon name="arrow-right" size={14} /> Join table
               </button>
               <p style={{ margin: 0, fontSize: 11, color: "var(--fg-4)", textAlign: "center" }}>
-                Ask the host for their code, or open their share link.
+                Ask the host for their code, or open their share link. Already at a table? Enter its code to rejoin.
               </p>
             </div>
           </div>

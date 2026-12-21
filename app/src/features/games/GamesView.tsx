@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMyGames } from "../../api/hooks";
+import { useMyGamesState } from "../../api/hooks";
+import { deleteGame } from "../../api/games";
+import { auth } from "../../lib/firebase";
+import { useToast } from "../../components/Toast";
 import { Icon } from "../../components/Icon";
 import { fmtTime } from "../../lib/format";
 import type { GameDoc, Seat } from "../../types";
@@ -15,7 +18,7 @@ const STATUS_META: Record<string, { label: string; cls: string; accent: string }
 type FilterKey = "all" | "lobby" | "active" | "complete";
 
 export function GamesView() {
-  const games = useMyGames();
+  const { games, error } = useMyGamesState();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [search, setSearch] = useState("");
@@ -101,8 +104,15 @@ export function GamesView() {
           <div style={{ color: "var(--fg-3)", fontFamily: "var(--font-mono)", fontSize: 13 }}>Loading…</div>
         )}
 
+        {error && (
+          <div className="empty" style={{ paddingTop: 40 }}>
+            <div className="empty-title">Couldn't load your games</div>
+            <div className="empty-body">{error}</div>
+          </div>
+        )}
+
         {/* Empty state */}
-        {games !== null && filtered.length === 0 && (
+        {games !== null && !error && filtered.length === 0 && (
           <div className="empty" style={{ paddingTop: 80 }}>
             <div className="empty-icon"><Icon name="games" size={20} /></div>
             <div className="empty-title">No games here</div>
@@ -127,6 +137,16 @@ export function GamesView() {
 }
 
 function GameCard({ game, navigate }: { game: GameDoc; navigate: ReturnType<typeof useNavigate> }) {
+  const toast = useToast();
+  const [deleting, setDeleting] = useState(false);
+  const canDelete = game.hostUid === auth.currentUser?.uid && game.status !== "active";
+  async function handleDelete() {
+    const what = game.status === "lobby" ? "Cancel this lobby" : "Delete this game and its history";
+    if (!window.confirm(`${what}? This can't be undone.`)) return;
+    setDeleting(true);
+    try { await deleteGame(game.id); toast("Game deleted"); }
+    catch (e) { toast((e as Error).message, "error"); setDeleting(false); }
+  }
   const meta = STATUS_META[game.status] ?? STATUS_META.active;
   const seats = game.seats ?? [];
   const seatsTotal = 4; // max seats in a game
@@ -257,7 +277,11 @@ function GameCard({ game, navigate }: { game: GameDoc; navigate: ReturnType<type
               <Icon name="history" size={12} /> View summary
             </button>
           )}
-          <button className="btn btn-icon" title="Delete"><Icon name="trash" size={14} /></button>
+          {canDelete && (
+            <button className="btn btn-icon" title="Delete" aria-label="Delete game" disabled={deleting} onClick={handleDelete}>
+              <Icon name="trash" size={14} />
+            </button>
+          )}
         </div>
       </div>
     </div>

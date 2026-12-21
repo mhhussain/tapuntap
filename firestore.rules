@@ -30,8 +30,11 @@ service cloud.firestore {
           .hasOnly(['notes', 'updatedAt']);
       }
 
-      // Reads: participants always; lobby readable by any authed user (join-by-code lookup)
-      allow read: if request.auth != null && (isParticipant() || resource.data.status == 'lobby');
+      // Reads: participants always; lobby readable by any authed user (join-by-code lookup).
+      // Uses resource.data (not a get() of this same doc) so that LIST queries such as
+      // "my games" (seatUids array-contains uid) can be proven by the rules engine.
+      allow read: if request.auth != null
+        && (request.auth.uid in resource.data.seatUids || resource.data.status == 'lobby');
 
       // Clients may ONLY write 'notes' on the game doc. Turn/phase/seats/status are Function-owned.
       allow update: if isParticipant() && onlyClientGameFields();

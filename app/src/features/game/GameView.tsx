@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useGame, usePlayersPublic, useMyPrivate, useLog } from "../../api/hooks";
+import { useGameState, usePlayersPublic, useMyPrivate, useLog } from "../../api/hooks";
 import { auth } from "../../lib/firebase";
 import { leaveGame } from "../../api/games";
 import { useGameActions } from "./useGameActions";
@@ -28,7 +28,7 @@ export function GameView() {
   const { gameId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const game = useGame(gameId);
+  const { game, error: gameError } = useGameState(gameId);
   const players = usePlayersPublic(gameId);
   const myPrivate = useMyPrivate(gameId);
   const log = useLog(gameId);
@@ -96,11 +96,32 @@ export function GameView() {
   }, [game, gameId, actions, toast, closeMenu]);
 
   useEffect(() => {
-    if (game === null) { toast("Game not found", "error"); navigate("/games"); }
-  }, [game, navigate, toast]);
+    if (game === null && !gameError) { toast("Game not found", "error"); navigate("/games"); }
+  }, [game, gameError, navigate, toast]);
   useEffect(() => {
     if (game?.status === "complete") navigate(`/games/${gameId}/end`, { replace: true });
+    if (game?.status === "lobby") navigate(`/lobby/${gameId}`, { replace: true });
   }, [game?.status, gameId, navigate]);
+
+  if (gameError === "error") {
+    return (
+      <div className="empty-state" style={{ flex: 1, display: "flex" }}>
+        <div className="empty-title">Couldn't load this game</div>
+        <div className="empty-body">Check your connection and try again.</div>
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => navigate("/games")}>Back to games</button>
+      </div>
+    );
+  }
+  const notSeated = gameError === "denied" || (game && !(game.seatUids || []).includes(myUid));
+  if (notSeated) {
+    return (
+      <div className="empty-state" style={{ flex: 1, display: "flex" }}>
+        <div className="empty-title">You're not seated at this table</div>
+        <div className="empty-body">This game has already started without you. Ask the host to start a new table.</div>
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => navigate("/games")}>Back to games</button>
+      </div>
+    );
+  }
 
   if (!game || !players[myUid]) {
     return (
@@ -169,6 +190,8 @@ export function GameView() {
   }
 
   function handleLeaveGame() {
+    // In a live game the seat is held (the server no longer removes it), so the player can
+    // resume from Games or rejoin with the invite code.
     setBusyLeave(true);
     leaveGame(gameId!)
       .then(() => navigate("/games"))
@@ -203,7 +226,7 @@ export function GameView() {
 
   const savedAgo = game.updatedAt
     ? (() => {
-        const secs = Math.floor((Date.now() - Number(game.updatedAt)) / 1000);
+        const secs = Math.max(0, Math.floor((Date.now() - Number(game.updatedAt)) / 1000));
         if (secs < 60) return "just now";
         if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
         return `${Math.floor(secs / 3600)}h ago`;

@@ -178,12 +178,19 @@ export function LobbyView() {
   }, []);
 
   if (!gameId) return null;
-  if (game === null) return <div className="empty-state"><div className="empty-title">Game not found</div></div>;
+  if (game === null) return (
+    <div className="empty-state">
+      <div className="empty-title">This lobby is closed</div>
+      <div className="empty-body">The host cancelled it, or the link is wrong.</div>
+      <button className="btn" style={{ marginTop: 8 }} onClick={() => navigate("/games")}>Back to games</button>
+    </div>
+  );
   if (!game) return <div className="empty-state"><div className="empty-title">Loading…</div></div>;
 
   const isHost = game.hostUid === me;
   const seats = game.seats ?? [];
   const allReady = seats.length >= 2 && seats.every((s) => s.ready);
+  const amSeated = seats.some((s) => s.uid === me);
   const canStart = isHost && allReady;
 
   // Build a 2x2 or 2xN grid of up to 4 seats — pad with empty slots
@@ -257,6 +264,19 @@ export function LobbyView() {
 
       <div style={{ flex: 1, overflowY: "auto", display: "grid", placeItems: "start center", padding: "28px 24px" }}>
         <div style={{ width: "100%", maxWidth: 760, display: "flex", flexDirection: "column", gap: 22 }}>
+
+          {!amSeated && (
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 14, border: "1px solid var(--line-2)", borderRadius: 10, background: "var(--bg-1)" }}>
+              <div style={{ flex: 1, color: "var(--fg-2)", fontSize: 13 }}>
+                You're not seated at this table{seats.length >= maxSeats ? ", and it's full." : "."}
+              </div>
+              {seats.length < maxSeats && (
+                <button className="btn btn-primary" onClick={() => navigate(`/lobby/new?code=${game.inviteCode}`)}>
+                  Take a seat
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Invite banner */}
           <div style={{
