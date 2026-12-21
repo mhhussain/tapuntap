@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { Icon } from "./Icon";
@@ -49,7 +50,9 @@ export function AppShell() {
         </button>
       </nav>
       <div className="main">
-        <Outlet />
+        <Suspense fallback={<div className="empty-state" style={{ flex: 1, display: "flex" }}><div className="empty-title">Loading…</div></div>}>
+          <Outlet />
+        </Suspense>
       </div>
     </div>
   );

@@ -23,6 +23,9 @@ cd app && npm run dev
 npm run test:rules
 firebase emulators:exec --only firestore,functions "node --test functions/test"
 
+# End-to-end session test (client SDK + auth + rules + functions on emulators)
+npm run test:e2e
+
 # Frontend unit tests
 cd app && npm test
 
@@ -40,9 +43,9 @@ Browser (React + TypeScript + Vite SPA, built to app/dist)
         │                               │
         │ realtime listeners            │ callable
         ▼                               ▼
-Firestore                         Cloud Functions (6)
-  users, decks, games               createGame, joinGame, startGame
-  + security rules                  gameAction, leaveGame, endGame
+Firestore                         Cloud Functions (9)
+  users, decks, games               createGame, joinGame, startGame, gameAction,
+  + security rules                  leaveGame, endGame, toggleReady, removePlayer, deleteGame
 ```
 
 No Express server. Firebase Hosting serves the built `app/dist` output.
@@ -52,14 +55,14 @@ No Express server. Firebase Hosting serves the built `app/dist` output.
 The client writes its own **low-stakes** player fields directly (tap/untap, counter adjustments, own life, own public-zone moves, notes). Hidden-info operations, cross-player state changes, and shared/turn advancement all go through Cloud Functions:
 
 - **`gameAction`** — draw, mill, scry, shuffle library, play/move cards to/from hand, adjust opponent life, advance phase, end turn
-- **`leaveGame`** — removes the caller from a lobby seat
+- **`leaveGame`** — removes the caller from a lobby seat; in a live game the seat is held so they can resume
 - **`endGame`** — marks the game complete; host-only
 
 Security rules deny direct client writes to any field owned by the server (hand/library counts, turn/phase, turnOrder).
 
 ## Frontend (`app/src/`)
 
-React 18 + TypeScript 5 SPA built with Vite 5. Uses npm Firebase SDK (`firebase@^10.12.0`).
+React 19 + TypeScript 5.9 SPA built with Vite 8 (tests on Vitest 5). Uses the npm Firebase SDK (`firebase@^13`) and React Router 7. Routes are lazy-loaded.
 
 ```
 lib/
@@ -120,13 +123,19 @@ Key structure:
 
 ## Cloud Functions (`functions/index.js`)
 
-Six callable functions handle operations needing trust or hidden-info atomicity:
+Callable functions (firebase-functions v7, firebase-admin v14, Node 22) handle operations needing trust or hidden-info atomicity:
 - `createGame(name, format, deckId)` — creates lobby, generates invite code
-- `joinGame(inviteCode, deckId)` — seats caller atomically (transaction prevents race)
+- `joinGame(inviteCode, deckId?)` — seats caller atomically; if the caller is already seated in a lobby or active game with that code it returns `{ rejoined: true }` (deck not needed)
 - `startGame(gameId)` — host-only; server-side Fisher-Yates shuffle; writes all private docs via Admin SDK
-- `gameAction(action)` — dispatches typed actions (draw, mill, scry, shuffleLibrary, play, moveToHand/Library, adjustOpponentLife, advancePhase, endTurn)
-- `leaveGame(gameId)` — removes the caller from a lobby seat
-- `endGame(gameId)` — host-only; marks the game complete
+- `gameAction(action)` — dispatches typed actions (draw, mill, scry, shuffleLibrary, play, moveToHand/Library, adjustOpponentLife, advancePhase, endTurn). Each action runs in a Firestore transaction and bumps the game's `updatedAt`.
+- `leaveGame(gameId)` — lobby: removes the caller (host leaving cancels the lobby); live game: no-op, seat held
+- `endGame(gameId, winnerUid?)` — host-only; marks a started game complete
+- `toggleReady(gameId)`, `removePlayer(gameId, targetUid)` — lobby management
+- `deleteGame(gameId)` — host-only, not while active; deletes the game and its subcollections
+
+Seat numbers are kept contiguous (0..n-1) whenever someone leaves or is removed.
+
+Tooling note: firebase-tools is pinned to v15 (emulators need Java 21+). v16 needs Java 25.
 
 ## Playtest (local)
 

@@ -20,21 +20,37 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+            app/package-lock.json
 
       - name: Install root dependencies
-        run: npm i
+        run: npm ci
 
       - name: Install functions dependencies
-        run: cd functions && npm i
+        run: npm --prefix functions ci
 
       - name: Build app
-        run: npm --prefix app install && npm --prefix app run build
+        run: npm --prefix app ci && npm --prefix app run build
+
+      # firebase-tools 15 needs Java 21+ for the emulators.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Run app unit tests
+        run: npm --prefix app test
 
       - name: Run rules tests
         run: npm run test:rules
 
       - name: Run functions tests
         run: npm run test:functions
+
+      - name: Run end-to-end session tests
+        run: npm run test:e2e
 
       - name: Deploy preview to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
