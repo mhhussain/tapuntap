@@ -19,7 +19,7 @@ export function HomeView() {
           <div className="home-section-title">Your games</div>
           {(games || []).slice(0, 6).map((g) => (
             <div key={g.id} className="game-card-item" role="button"
-              onClick={() => navigate(g.status === "lobby" ? `/lobby/${g.id}` : `/games/${g.id}`)}>
+              onClick={() => navigate(g.status === "lobby" ? `/lobby/${g.id}` : g.status === "complete" ? `/games/${g.id}/end` : `/games/${g.id}`)}>
               <div className="game-card-title">{g.name}</div>
               <span className="tag">{g.status}</span>
               <span className="mono" style={{ fontSize: 11 }}>{fmtTime(g.updatedAt)}</span>

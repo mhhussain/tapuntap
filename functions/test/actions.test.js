@@ -108,3 +108,48 @@ test("mulligan moves entire hand into library and empties hand", async () => {
   assert.equal(pub.handCount, 0);
   assert.equal(pub.libraryCount, 5);
 });
+
+test("scry rejects duplicated ids (would duplicate one card and drop another)", async () => {
+  await seed(); // library: a, b, c
+  await assert.rejects(() => handleGameAction("host", { type: "scry", gameId: "ga", order: ["a", "a"], toBottom: [] }, db));
+  const priv = (await db.doc("games/ga/players/host/private/state").get()).data();
+  assert.deepEqual(priv.library.map((c) => c.instanceId), ["a", "b", "c"]);
+});
+
+test("playFromHand / moveToHand reject non-zone field names", async () => {
+  await seed();
+  await db.doc("games/ga/players/host/private/state").set({ hand: [{ instanceId: "h1", name: "Bear" }], library: [] });
+  await assert.rejects(() => handleGameAction("host", { type: "playFromHand", gameId: "ga", instanceId: "h1", toZone: "life" }, db), /Invalid toZone/);
+  await assert.rejects(() => handleGameAction("host", { type: "moveToHand", gameId: "ga", instanceId: "h1", fromZone: "handCount" }, db), /Invalid fromZone/);
+  const pub = (await db.doc("games/ga/players/host").get()).data();
+  assert.equal(pub.life, 40);
+});
+
+test("concurrent draws never duplicate or lose cards", async () => {
+  await seed(); // library: a, b, c
+  await Promise.all([1, 2, 3].map(() => handleGameAction("host", { type: "draw", gameId: "ga", count: 1 }, db)));
+  const pub = (await db.doc("games/ga/players/host").get()).data();
+  const priv = (await db.doc("games/ga/players/host/private/state").get()).data();
+  assert.deepEqual(priv.hand.map((c) => c.instanceId).sort(), ["a", "b", "c"]);
+  assert.equal(priv.library.length, 0);
+  assert.equal(pub.handCount, 3);
+});
+
+test("actions bump the game's updatedAt so 'last played' is accurate", async () => {
+  await seed();
+  await handleGameAction("host", { type: "draw", gameId: "ga", count: 1 }, db);
+  const g = (await db.doc("games/ga").get()).data();
+  assert.ok(g.updatedAt && typeof g.updatedAt.toMillis === "function");
+});
+
+test("advancePhase past the last phase ends the turn and untaps the next player", async () => {
+  await seed();
+  await db.doc("games/ga").update({ phaseIndex: 4, phase: "end" });
+  await db.doc("games/ga/players/p2").update({ battlefield: [{ instanceId: "z", tapped: true }] });
+  await handleGameAction("host", { type: "advancePhase", gameId: "ga" }, db);
+  const g = (await db.doc("games/ga").get()).data();
+  const p2 = (await db.doc("games/ga/players/p2").get()).data();
+  assert.equal(g.activeSeat, 1);
+  assert.equal(g.phaseIndex, 0);
+  assert.equal(p2.battlefield[0].tapped, false);
+});
