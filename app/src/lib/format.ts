@@ -1,7 +1,19 @@
-export function fmtTime(ms: number | string | null | undefined): string {
+/** Converts a Firestore Timestamp, Date, ISO string or epoch-millis number to epoch millis. */
+export function toMillis(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") { const t = Date.parse(v); return Number.isNaN(t) ? null : t; }
+  if (v instanceof Date) return v.getTime();
+  const anyV = v as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+  if (typeof anyV.toMillis === "function") return anyV.toMillis();
+  if (typeof anyV.seconds === "number") return anyV.seconds * 1000 + Math.floor((anyV.nanoseconds ?? 0) / 1e6);
+  return null;
+}
+
+export function fmtTime(value: unknown): string {
+  const ms = toMillis(value);
   if (!ms) return "";
-  const d = typeof ms === "number" ? new Date(ms) : new Date(ms);
-  return d.toLocaleString();
+  return new Date(ms).toLocaleString();
 }
 
 // Aligned to design --mana-* tokens (styles.css)

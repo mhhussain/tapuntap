@@ -105,3 +105,26 @@ test("log: participant can READ the log (regression)", async () => {
   await assertSucceeds(getDoc(doc(bob, "games/g1/log/e1")));
   await env.cleanup();
 });
+
+test("games: 'my games' list query (seatUids array-contains + orderBy updatedAt) is allowed", async () => {
+  const env = await makeEnv(); await env.clearFirestore(); await seedGame(env, "complete");
+  try {
+    const { query, where, orderBy, getDocs } = await import("firebase/firestore");
+    const bob = env.authenticatedContext("bob").firestore();
+    const q = query(collection(bob, "games"), where("seatUids", "array-contains", "bob"), orderBy("updatedAt", "desc"));
+    await assertSucceeds(getDocs(q));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test("games: a non-participant cannot list someone else's active games", async () => {
+  const env = await makeEnv(); await env.clearFirestore(); await seedGame(env, "active");
+  try {
+    const { query, where, getDocs } = await import("firebase/firestore");
+    const eve = env.authenticatedContext("eve").firestore();
+    await assertFails(getDocs(query(collection(eve, "games"), where("seatUids", "array-contains", "bob"))));
+  } finally {
+    await env.cleanup();
+  }
+});

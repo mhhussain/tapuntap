@@ -234,7 +234,6 @@ export function EndGameView() {
   const isHost = game?.hostUid === uid;
 
   const [markingBusy, setMarkingBusy] = useState(false);
-  const [archived, setArchived] = useState(false);
 
   if (game === undefined)
     return (
@@ -280,11 +279,6 @@ export function EndGameView() {
           {game.format} · {game.seats.length} players
         </span>
         <div className="topbar-spacer" />
-        {archived && (
-          <span className="tag tag-good">
-            <Icon name="check" size={11} /> Archived
-          </span>
-        )}
       </div>
 
       {/* Body */}
@@ -369,13 +363,6 @@ export function EndGameView() {
             >
               <Icon name="undo" size={13} /> Rematch
             </button>
-            <button
-              className="btn"
-              onClick={() => setArchived(true)}
-              disabled={!hasWinner || archived}
-            >
-              <Icon name="save" size={13} /> {archived ? "Archived" : "Archive game"}
-            </button>
             <div style={{ flex: 1 }} />
             <button className="btn btn-ghost" onClick={() => navigate("/games")}>
               Back to games
@@ -383,7 +370,7 @@ export function EndGameView() {
           </div>
 
           <p style={{ margin: 0, textAlign: "center", fontSize: 11, color: "var(--fg-4)" }}>
-            Rematch opens a fresh lobby with the same players and decks.
+            Rematch opens a new lobby. Share its code with your table to play again.
           </p>
         </div>
       </div>

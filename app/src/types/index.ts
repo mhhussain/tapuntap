@@ -75,7 +75,9 @@ export interface GameDoc {
   phases: string[];
   notes?: string;
   winnerUid?: string | null;
+  /** Epoch millis (normalized from the Firestore Timestamp by api/hooks). */
   updatedAt?: number | null;
+  createdAt?: number | null;
 }
 
 export interface PlayerPublic {
